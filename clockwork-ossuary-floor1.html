@@ -2008,11 +2008,13 @@
     const p1 = world.props[`${tx1},${ty1}`];
     if (p1) {
       tooltipEl.style.display = 'block';
-      tooltipEl.textContent = `Click to interact: ${p1.type.toUpperCase()} (${tx1},${ty1})`;
+      tooltipEl.textContent = `Click the view to interact ahead: ${p1.type.toUpperCase()} (${tx1},${ty1})`;
     } else {
       tooltipEl.style.display = 'none';
     }
   });
+
+  viewCanvas.addEventListener('mouseleave', () => { tooltipEl.style.display = 'none'; });
 
   document.querySelectorAll('.stamp-btn').forEach(btn => {
     btn.onclick = () => {
