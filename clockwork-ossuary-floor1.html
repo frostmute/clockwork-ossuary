@@ -1429,6 +1429,7 @@
     }
     victim.hp = Math.max(0, victim.hp - finalDmg);
     state.hitFlashTimer = 0.28;
+    renderPartyUI();
     sfx.playHit(true);
     logMsg(`${reason} ${victim.name} takes ${finalDmg} DMG!`, "combat");
 
@@ -1743,7 +1744,7 @@
         viewCtx.translate(drawX, drawY);
         viewCtx.scale(spriteW / 32, spriteH / 48);
         const warning = e.windup > 0;
-        if (e.hitUntil && performance.now() < e.hitUntil) viewCtx.filter = 'brightness(1.8)';
+        if (e.hitUntil && performance.now() < e.hitUntil && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) viewCtx.filter = 'brightness(1.8)';
         if (e.name === 'Mire Skitterer') {
           viewCtx.fillStyle = warning ? '#e66b44' : '#557c70';
           viewCtx.fillRect(6, 26, 20, 10); viewCtx.fillRect(10, 22, 12, 7);
@@ -1805,7 +1806,7 @@
       }
     }
 
-    if (state.hitFlashTimer > 0) {
+    if (state.hitFlashTimer > 0 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       viewCtx.fillStyle = 'rgba(184, 50, 39, 0.32)';
       viewCtx.fillRect(0, 0, w, h);
     }
