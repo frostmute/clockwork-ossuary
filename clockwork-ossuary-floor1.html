@@ -1524,6 +1524,14 @@
     floorGrad.addColorStop(1, '#0d1017');
     viewCtx.fillStyle = floorGrad;
     viewCtx.fillRect(0, halfH, w, halfH);
+    // Broken reflections and flooded flagstone bands recede toward the horizon.
+    for (let y = halfH + 8; y < h; y += Math.max(5, Math.floor((y - halfH) / 7))) {
+      const depth = (y - halfH) / halfH;
+      viewCtx.fillStyle = `rgba(91, 151, 145, ${0.025 + depth * 0.07})`;
+      for (let x = ((y * 37) % 53) - 53; x < w; x += 53 + Math.floor(depth * 45)) {
+        viewCtx.fillRect(x, y, 18 + depth * 35, Math.max(1, depth * 2));
+      }
+    }
 
     const dir = DIRS[state.dir];
     const planeScale = 0.66;
@@ -1624,10 +1632,34 @@
       viewCtx.fillStyle = `rgb(${finalR},${finalG},${finalB})`;
       viewCtx.fillRect(col, drawStart, 1, lineH);
 
-      if (col % 8 === 0) {
-        viewCtx.fillStyle = `rgba(10, 13, 18, ${0.45 * (1 - intensity * 0.5)})`;
-        viewCtx.fillRect(col, drawStart, 1, lineH);
+      // Texture follows the hit surface rather than screen columns, so joints stay put while turning.
+      const hitCoord = side === 0 ? camYPos + dist * rayDirY : camXPos + dist * rayDirX;
+      const u = hitCoord - Math.floor(hitCoord);
+      const detailAlpha = Math.min(0.55, Math.max(0.12, intensity * 0.45));
+      if (hitKind === true || hitKind === 'secret') {
+        for (let row = 1; row < 6; row++) {
+          const yy = Math.floor(drawStart + lineH * row / 6);
+          viewCtx.fillStyle = `rgba(8, 13, 19, ${detailAlpha})`;
+          viewCtx.fillRect(col, yy, 1, Math.max(1, lineH / 180));
+          const joint = ((u + (row % 2) * 0.5) * 4) % 1;
+          if (joint < Math.min(0.045, dist / 130)) viewCtx.fillRect(col, yy, 1, lineH / 6);
+        }
+        if (u > 0.68 && u < 0.76) {
+          viewCtx.fillStyle = `rgba(39, 92, 81, ${detailAlpha * 0.4})`;
+          viewCtx.fillRect(col, drawStart + lineH * 0.57, 1, lineH * 0.32);
+        }
+      } else if (hitKind === 'gate') {
+        if ((u * 8) % 1 < 0.22) { viewCtx.fillStyle = '#21190e'; viewCtx.fillRect(col, drawStart, 1, lineH); }
+        viewCtx.fillStyle = `rgba(232, 176, 78, ${detailAlpha})`;
+        viewCtx.fillRect(col, drawStart + lineH * 0.18, 1, Math.max(2, lineH * 0.025));
+      } else if (hitKind === 'door') {
+        if ((u * 6) % 1 < 0.06) { viewCtx.fillStyle = '#251a13'; viewCtx.fillRect(col, drawStart, 1, lineH); }
+        viewCtx.fillStyle = `rgba(217, 167, 74, ${detailAlpha})`;
+        viewCtx.fillRect(col, drawStart + lineH * 0.3, 1, Math.max(2, lineH * 0.035));
       }
+      // Fog softens distant material without hiding the nearest interactable surfaces.
+      viewCtx.fillStyle = `rgba(15, 23, 29, ${Math.min(0.55, Math.max(0, dist - 2) * 0.06)})`;
+      viewCtx.fillRect(col, drawStart, 1, lineH);
     }
 
     const renderables = [];
@@ -1675,15 +1707,29 @@
 
       if (item.kind === 'enemy') {
         const e = item.data;
-        viewCtx.fillStyle = e.windup > 0 ? `rgba(255, 90, 60, ${shade})` : `rgba(175, 55, 48, ${shade})`;
-        viewCtx.fillRect(drawX, drawY + spriteH * 0.15, spriteW, spriteH * 0.7);
-        viewCtx.strokeStyle = `rgba(240, 195, 110, ${shade})`;
-        viewCtx.strokeRect(drawX, drawY + spriteH * 0.15, spriteW, spriteH * 0.7);
-
-        viewCtx.fillStyle = e.windup > 0 ? '#fff275' : '#ffcf70';
-        const eyeY = drawY + spriteH * 0.32;
-        viewCtx.fillRect(screenX - spriteW * 0.16, eyeY, Math.max(2, spriteW * 0.1), Math.max(2, spriteW * 0.1));
-        viewCtx.fillRect(screenX + spriteW * 0.06, eyeY, Math.max(2, spriteW * 0.1), Math.max(2, spriteW * 0.1));
+        viewCtx.save();
+        viewCtx.globalAlpha = shade;
+        viewCtx.translate(drawX, drawY);
+        viewCtx.scale(spriteW / 32, spriteH / 48);
+        const warning = e.windup > 0;
+        if (e.name === 'Mire Skitterer') {
+          viewCtx.fillStyle = warning ? '#e66b44' : '#557c70';
+          viewCtx.fillRect(6, 26, 20, 10); viewCtx.fillRect(10, 22, 12, 7);
+          viewCtx.fillStyle = '#293f3d';
+          for (const x of [2, 7, 23, 28]) { viewCtx.fillRect(x, 33, 3, 8); viewCtx.fillRect(x < 16 ? x - 2 : x + 2, 39, 4, 3); }
+          viewCtx.fillStyle = '#f7cb75'; viewCtx.fillRect(11, 26, 3, 3); viewCtx.fillRect(19, 26, 3, 3);
+        } else if (e.id === 'boss') {
+          viewCtx.fillStyle = warning ? '#df674c' : '#9b723c';
+          viewCtx.fillRect(8, 8, 16, 5); viewCtx.fillRect(5, 13, 22, 20); viewCtx.fillRect(2, 32, 28, 6);
+          viewCtx.fillStyle = '#3c3023'; viewCtx.fillRect(10, 16, 12, 13); viewCtx.fillRect(14, 38, 4, 5);
+          viewCtx.fillStyle = '#f2c36e'; viewCtx.fillRect(13, 20, 6, 4); viewCtx.fillRect(13, 4, 6, 5);
+        } else {
+          viewCtx.fillStyle = warning ? '#dc6547' : '#a17c48';
+          viewCtx.fillRect(10, 8, 12, 11); viewCtx.fillRect(6, 19, 20, 18); viewCtx.fillRect(8, 37, 6, 7); viewCtx.fillRect(18, 37, 6, 7);
+          viewCtx.fillStyle = '#574632'; viewCtx.fillRect(2, 21, 8, 17); viewCtx.fillRect(22, 21, 8, 17);
+          viewCtx.fillStyle = '#f2c36e'; viewCtx.fillRect(12, 12, 3, 3); viewCtx.fillRect(18, 12, 3, 3);
+        }
+        viewCtx.restore();
 
         const hpRatio = Math.max(0, e.hp / e.maxHp);
         viewCtx.fillStyle = '#111';
@@ -1697,20 +1743,32 @@
         const pxDraw = Math.floor(screenX - propW / 2);
         const pyDraw = Math.floor(halfH + spriteH * 0.04);
 
+        viewCtx.save();
+        viewCtx.translate(pxDraw, pyDraw);
+        viewCtx.scale(propW / 24, propH / 24);
         if (p.type === 'brazier') {
-          viewCtx.fillStyle = p.lit ? '#e89b3c' : '#4a4f59';
-          viewCtx.beginPath();
-          viewCtx.arc(screenX, pyDraw, Math.max(3, propW * 0.45), 0, Math.PI * 2);
-          viewCtx.fill();
+          viewCtx.fillStyle = '#8c7346'; viewCtx.fillRect(3, 12, 18, 5); viewCtx.fillRect(7, 17, 10, 6);
+          viewCtx.fillStyle = p.lit ? '#ffbd58' : '#48555a';
+          if (p.lit) { viewCtx.fillRect(8, 5, 8, 8); viewCtx.fillRect(11, 1, 4, 5); }
+          else { viewCtx.fillRect(7, 9, 10, 3); }
         } else if (p.type === 'lever') {
-          viewCtx.fillStyle = p.active ? '#46b888' : '#d9a74a';
-          viewCtx.fillRect(pxDraw, pyDraw, propW, propH);
+          viewCtx.fillStyle = '#7a6240'; viewCtx.fillRect(2, 18, 20, 5);
+          viewCtx.strokeStyle = p.active ? '#8ee1bd' : '#e1bc73'; viewCtx.lineWidth = 3;
+          viewCtx.beginPath(); viewCtx.moveTo(12, 19); viewCtx.lineTo(p.active ? 19 : 5, 5); viewCtx.stroke();
+          viewCtx.fillStyle = '#e7c98a'; viewCtx.fillRect(p.active ? 17 : 3, 2, 5, 5);
         } else if (p.type === 'container') {
-          viewCtx.fillStyle = p.looted ? '#453c2e' : '#b58438';
-          viewCtx.fillRect(pxDraw, pyDraw + propH * 0.3, propW * 1.3, propH * 0.75);
+          viewCtx.fillStyle = '#865d31'; viewCtx.fillRect(2, 10, 22, 13);
+          viewCtx.fillStyle = '#c59a53'; viewCtx.fillRect(2, p.looted ? 3 : 7, 22, 4); viewCtx.fillRect(11, 11, 3, 8);
+          if (p.looted) { viewCtx.fillStyle = '#191d21'; viewCtx.fillRect(4, 8, 18, 3); }
         } else if (p.type === 'gear_socket') {
-          viewCtx.strokeStyle = p.slotted ? '#67d49c' : '#d9a74a';
-          viewCtx.strokeRect(pxDraw, pyDraw, propW * 1.2, propH * 1.2);
+          viewCtx.strokeStyle = '#d9a74a'; viewCtx.lineWidth = 3;
+          viewCtx.beginPath(); viewCtx.arc(12, 12, 9, 0, Math.PI * 2); viewCtx.stroke();
+          if (p.slotted) { viewCtx.fillStyle = '#9ad3aa'; viewCtx.fillRect(9, 3, 6, 18); viewCtx.fillRect(3, 9, 18, 6); }
+        }
+        viewCtx.restore();
+        if (p.type === 'container' && p.id === 'C2') {
+          viewCtx.fillStyle = '#d8c8a8';
+          viewCtx.fillRect(pxDraw, pyDraw + propH * 0.12, propW, Math.max(2, propH * 0.16));
         }
       }
     }
