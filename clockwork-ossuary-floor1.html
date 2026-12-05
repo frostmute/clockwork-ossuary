@@ -508,6 +508,26 @@
     #log-map-panel { min-height: 230px; grid-template-columns: minmax(0, 1fr) 156px; }
   }
 
+  /* Legible controls remain usable with a finger as well as a mouse. */
+  .char-meta, .scarcity-box, #event-log, .move-btn, .atk-btn, .inv-chip { font-size: 12px; }
+  .char-role, .move-btn span.key, .coord-readout { font-size: 11px; }
+  .char-name { white-space: normal; overflow: visible; }
+  .scarcity-row { flex-wrap: wrap; }
+  .move-pad { grid-template-columns: repeat(3, minmax(54px, 78px)); grid-template-rows: repeat(2, 48px); }
+  button:focus-visible, .inv-chip:focus-visible, #dungeon-canvas:focus-visible { outline: 2px solid #ffe2a2; outline-offset: 2px; }
+  #view-panel.action-step #dungeon-canvas { animation: step-feedback 120ms ease-out; }
+  #view-panel.action-turn #dungeon-canvas { animation: turn-feedback 120ms ease-out; }
+  @keyframes step-feedback { from { filter: brightness(1.15); } to { filter: none; } }
+  @keyframes turn-feedback { from { filter: brightness(0.8); } to { filter: none; } }
+  @media (pointer: coarse), (max-width: 600px) {
+    .move-btn, .atk-btn, .stamp-btn, .inv-chip, button.brass-btn { min-height: 44px; }
+    .stamp-btn { min-width: 44px; }
+    #log-map-panel { min-height: 280px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
+
   .modal-card h2 {
     margin: 0 0 10px 0;
     color: var(--amber-glow);
@@ -1111,6 +1131,14 @@
     }
   }
 
+  function showViewFeedback(kind) {
+    tooltipEl.style.display = 'none';
+    const panel = document.getElementById('view-panel');
+    panel.classList.remove('action-step', 'action-turn');
+    void panel.offsetWidth;
+    panel.classList.add(`action-${kind}`);
+  }
+
   function tryMove(dx, dy) {
     if (world.victory) return;
     const nx = state.px + dx;
@@ -1123,6 +1151,7 @@
 
     state.px = nx;
     state.py = ny;
+    showViewFeedback('step');
     state.bobPhase += 1;
     revealAround(nx, ny, state.torchFuel > 0 ? 3 : 1);
 
@@ -1159,6 +1188,7 @@
   function turnDirection(delta) {
     if (world.victory) return;
     state.dir = (state.dir + delta + 4) % 4;
+    showViewFeedback('turn');
     sfx.playTurn();
     renderAll();
   }
@@ -1362,6 +1392,7 @@
     }
 
     enemy.hp -= dmg;
+    enemy.hitUntil = performance.now() + 180;
     sfx.playHit(dmg >= 18);
     logMsg(`${c.name} (${c.atkName}) hits ${enemy.name} for ${dmg} DMG!`, "combat");
 
@@ -1510,7 +1541,7 @@
     const halfH = Math.floor(h / 2);
 
     const torchFactor = state.torchFuel > 0 ? (0.65 + 0.35 * (state.torchFuel / 100)) : 0.12;
-    const flicker = state.torchFuel > 0 ? Math.sin(timeSec * 14) * 0.03 + Math.cos(timeSec * 23) * 0.02 : 0;
+    const flicker = state.torchFuel > 0 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.sin(timeSec * 14) * 0.03 + Math.cos(timeSec * 23) * 0.02 : 0;
     const lightReach = Math.max(2.2, (state.torchFuel > 0 ? 7.2 : 2.6) * torchFactor + flicker * 4);
 
     const ceilGrad = viewCtx.createLinearGradient(0, 0, 0, halfH);
@@ -1712,6 +1743,7 @@
         viewCtx.translate(drawX, drawY);
         viewCtx.scale(spriteW / 32, spriteH / 48);
         const warning = e.windup > 0;
+        if (e.hitUntil && performance.now() < e.hitUntil) viewCtx.filter = 'brightness(1.8)';
         if (e.name === 'Mire Skitterer') {
           viewCtx.fillStyle = warning ? '#e66b44' : '#557c70';
           viewCtx.fillRect(6, 26, 20, 10); viewCtx.fillRect(10, 22, 12, 7);
@@ -1793,6 +1825,12 @@
     ctx.fillStyle = char.hp > 0 ? '#12151c' : '#900';
     ctx.fillRect(17, 17, 3, 3);
     ctx.fillRect(24, 17, 3, 3);
+    // Each role gets a distinct, readable profile even in a monochrome view.
+    ctx.fillStyle = char.hp > 0 ? char.palette[0] : '#555';
+    if (char.id === 'vanguard') { ctx.fillRect(9, 4, 26, 5); ctx.fillRect(9, 8, 4, 13); }
+    else if (char.id === 'horologist') { ctx.fillRect(9, 5, 26, 4); ctx.fillRect(10, 12, 7, 5); ctx.fillRect(25, 12, 7, 5); }
+    else if (char.id === 'chanter') { ctx.fillRect(8, 6, 6, 23); ctx.fillRect(30, 6, 6, 23); ctx.fillRect(12, 3, 20, 5); }
+    else { ctx.fillRect(7, 8, 30, 4); ctx.fillRect(13, 3, 18, 5); ctx.fillRect(23, 26, 10, 3); }
   }
 
   function renderPartyUI() {
@@ -1847,7 +1885,8 @@
       atkBtn.className = 'atk-btn';
       atkBtn.disabled = c.hp <= 0 || c.cdRem > 0;
       const pct = c.atkCd > 0 ? Math.max(0, Math.min(100, (c.cdRem / c.atkCd) * 100)) : 0;
-      atkBtn.innerHTML = `<div class="cd-sweep" style="width:${pct}%"></div>${c.atkName}`;
+      const cooldownLabel = c.cdRem > 0 ? ` · ${c.cdRem.toFixed(1)}s` : '';
+      atkBtn.innerHTML = `<div class="cd-sweep" style="width:${pct}%"></div>${c.atkName}${cooldownLabel}`;
       atkBtn.onclick = (ev) => {
         ev.stopPropagation();
         partyAttack(idx);
@@ -2084,8 +2123,10 @@
 
   mapCanvas.addEventListener('click', (ev) => {
     const rect = mapCanvas.getBoundingClientRect();
-    const mx = Math.floor(((ev.clientX - rect.left) / rect.width) * GRID_W);
-    const my = Math.floor(((ev.clientY - rect.top) / rect.height) * GRID_H);
+    const scaleX = rect.width / mapCanvas.offsetWidth;
+    const scaleY = rect.height / mapCanvas.offsetHeight;
+    const mx = Math.floor(((ev.clientX - rect.left - mapCanvas.clientLeft * scaleX) / (mapCanvas.clientWidth * scaleX)) * GRID_W);
+    const my = Math.floor(((ev.clientY - rect.top - mapCanvas.clientTop * scaleY) / (mapCanvas.clientHeight * scaleY)) * GRID_H);
     if (mx < 0 || mx >= GRID_W || my < 0 || my >= GRID_H) return;
     const key = `${mx},${my}`;
     if (state.activeStampTool === 'erase') {
