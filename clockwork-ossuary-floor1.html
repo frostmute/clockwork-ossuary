@@ -552,7 +552,7 @@
       <button class="brass-btn" id="audio-toggle-btn" title="Toggle WebAudio Synth">AUDIO: ON</button>
       <button class="brass-btn" id="rest-btn" title="Spend 1 Salt Ration to recover HP & Mainspring">CAMP (RATION)</button>
     </div>
-    <canvas id="dungeon-canvas" width="640" height="400"></canvas>
+    <canvas id="dungeon-canvas" width="640" height="400" tabindex="0" aria-label="Dungeon view. Click to interact with the object ahead; press F or space for the adjacent object."></canvas>
     <div id="world-tooltip"></div>
   </section>
 
@@ -2099,20 +2099,24 @@
     }
   });
 
-  viewCanvas.addEventListener('mousemove', () => {
+  function showForwardHint() {
     const d = DIRS[state.dir];
-    const tx1 = state.px + d.dx;
-    const ty1 = state.py + d.dy;
-    const p1 = world.props[`${tx1},${ty1}`];
-    if (p1) {
-      tooltipEl.style.display = 'block';
-      tooltipEl.textContent = `Click the view to interact ahead: ${p1.type.toUpperCase()} (${tx1},${ty1})`;
-    } else {
-      tooltipEl.style.display = 'none';
+    for (let step = 1; step <= 2; step++) {
+      const tx = state.px + d.dx * step;
+      const ty = state.py + d.dy * step;
+      const prop = world.props[`${tx},${ty}`];
+      if (prop) {
+        tooltipEl.style.display = 'block';
+        tooltipEl.textContent = `Click the view to interact ahead: ${prop.type.toUpperCase()} (${tx},${ty})`;
+        return;
+      }
     }
-  });
-
-  viewCanvas.addEventListener('mouseleave', () => { tooltipEl.style.display = 'none'; });
+    tooltipEl.style.display = 'none';
+  }
+  viewCanvas.addEventListener('mousemove', showForwardHint);
+  viewCanvas.addEventListener('focus', showForwardHint);
+  viewCanvas.addEventListener('mouseleave', () => { if (document.activeElement !== viewCanvas) tooltipEl.style.display = 'none'; });
+  viewCanvas.addEventListener('blur', () => { tooltipEl.style.display = 'none'; });
 
   document.querySelectorAll('.stamp-btn').forEach(btn => {
     btn.onclick = () => {
