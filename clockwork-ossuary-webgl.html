@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Clockwork Ossuary — WebGL Floor 1</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#07090d;color:#d8c8a8;font-family:"Courier New",monospace;overflow:hidden}
+  #c{display:block;width:100vw;height:100vh;image-rendering:pixelated}
+  #hud{position:fixed;top:8px;left:8px;font-size:12px;background:rgba(11,14,20,.8);border:1px solid #9c7429;padding:6px 10px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">WASD move · QE turn · WebGL raycaster + lighting</div>
+<script>
+const canvas=document.getElementById('c');
+const gl=canvas.getContext('webgl2',{antialias:false});
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight;gl.viewport(0,0,canvas.width,canvas.height);}
+addEventListener('resize',resize);resize();
+
+const VS=`#version 300 es
+in vec2 a;out vec2 v;
+void main(){v=a*0.5+0.5;gl_Position=vec4(a,0,1);}`;
+const FS=`#version 300 es
+precision highp float;
+uniform vec2 uRes;uniform vec3 uCam;uniform vec3 uDir;uniform vec3 uPlane;
+uniform sampler2D uMap;uniform float uTime;
+out vec4 o;
+const int MAXSTEPS=64;
+float mapAt(vec2 p){return texture(uMap,floor(p)/32.0).r;}
+void main(){
+  vec2 uv=(gl_FragCoord.xy/uRes)*2.0-1.0;
+  vec3 rd=normalize(uDir+uPlane*uv.x);
+  vec2 pos=uCam.xy;
+  float t=0.0;bool hit=false;float side=0.0;vec2 n=vec2(0.0);
+  for(int i=0;i<MAXSTEPS;i++){
+    vec2 p=pos+rd.xy*t;
+    if(p.x<0.0||p.x>=32.0||p.y<0.0||p.y>=32.0){t=999.0;break;}
+    float v=mapAt(p);
+    if(v>0.5){hit=true;break;}
+    t+=0.05;
+  }
+  vec3 col=vec3(0.04,0.05,0.07);
+  if(hit){
+    vec3 p=pos+rd*t;
+    float d=t;
+    float light=clamp(1.0-d/8.0,0.05,1.0);
+    float flicker=0.9+0.1*sin(uTime*14.0);
+    col=mix(vec3(0.18,0.22,0.3),vec3(0.85,0.62,0.28),light*flicker);
+    // pixelation
+    col=floor(col*8.0)/8.0;
+  }
+  // vignette
+  float vig=smoothstep(1.2,0.3,length(uv));
+  col*=vig;
+  o=vec4(col,1.0);
+}`;
+function compile(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s;}
+const prog=gl.createProgram();
+gl.attachShader(prog,compile(gl.VERTEX_SHADER,VS));
+gl.attachShader(prog,compile(gl.FRAGMENT_SHADER,FS));
+gl.linkProgram(prog);gl.useProgram(prog);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+
+// 32x32 map texture (1 = wall)
+const mapTex=gl.createTexture();
+const data=new Uint8Array(32*32);
+const rows=[
+"################################","#..............##..............#","#.C4...........##......D.......#","#......e3......##.....G3.......#","#..............##.....#.#......#","######+##########..E!..E!......#","#...#...#......##..E!..E!......#","#.P1..L1..P2...##......B.......#","#...#...#......##.....#.#......#","######G4#########.....#.#......#","#.......#.............+........#","#.C2....#......######+##########","#.......+......#...~...~...~...#","#...B...#......#.~...~...~...~.#","#.......#..e2..#.~..e4...~..C3.#","#####K1##......#.~...~...~...~.#","#.......#......#...~...~...~...#","#..e1...#......######K2#########","#.......#.............#........#","#...B...+.............+...L2...#","#.......#......B......#...C5...#","#########.....#.#.....#........#","#.......?.....#.#.....##########","#.C1....#.....#.#..............#","#.......#.....#.#......^..^....#","#########.....#.#......^..^....#","#.............#.#..............#","#......B......+.+......B.......#","#.............#S#..............#","#.............#.#..............#","################################","################################"];
+for(let y=0;y<32;y++){const r=rows[y]||'#'.repeat(32);for(let x=0;x<32;x++){data[y*32+x]=(r[x]&&r[x]!=='.'&&r[x]!=='~')?255:0;}}
+gl.bindTexture(gl.TEXTURE_2D,mapTex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,32,32,0,gl.RED,gl.UNSIGNED_BYTE,data);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+
+// state
+let px=15.5,py=28.5,dir=0;
+const DIRS=[[0,-1],[1,0],[0,1],[-1,0]];
+function isWall(x,y){x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=32||y>=32)return true;return data[y*32+x]>0;}
+function move(fwd){const d=DIRS[dir];const nx=px+d[0]*fwd,ny=py+d[1]*fwd;if(!isWall(nx,ny)){px=nx;py=ny;}}
+addEventListener('keydown',e=>{
+  if(e.key==='w'||e.key==='ArrowUp')move(1);
+  if(e.key==='s'||e.key==='ArrowDown')move(-1);
+  if(e.key==='a')moveSide(-1);
+  if(e.key==='d')moveSide(1);
+  if(e.key==='q'||e.key==='ArrowLeft')dir=(dir+3)%4;
+  if(e.key==='e'||e.key==='ArrowRight')dir=(dir+1)%4;
+});
+function moveSide(s){const d=DIRS[(dir+s+4)%4];const nx=px+d[0],ny=py+d[1];if(!isWall(nx,ny)){px=nx;py=ny;}}
+
+const uRes=gl.getUniformLocation(prog,'uRes');
+const uCam=gl.getUniformLocation(prog,'uCam');
+const uDir=gl.getUniformLocation(prog,'uDir');
+const uPlane=gl.getUniformLocation(prog,'uPlane');
+const uTime=gl.getUniformLocation(prog,'uTime');
+
+function frame(t){
+  gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  const d=DIRS[dir];
+  const plane=[-d[1]*0.66,d[0]*0.66];
+  gl.uniform2f(uRes,canvas.width,canvas.height);
+  gl.uniform3f(uCam,px,py,0);
+  gl.uniform3f(uDir,d[0],d[1],0);
+  gl.uniform3f(uPlane,plane[0],plane[1],0);
+  gl.uniform1f(uTime,t*0.001);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
