@@ -1,0 +1,104 @@
+{
+  "floorId": 1,
+  "name": "The Flooded Scriptorium",
+  "width": 32,
+  "height": 32,
+  "spawn": { "x": 15, "y": 28, "dir": 0 },
+  "asciiGrid": [
+    "################################",
+    "#..............##..............#",
+    "#.C4...........##......D.......#",
+    "#......e3......##.....G3.......#",
+    "#..............##.....#.#......#",
+    "######+##########..E!..E!......#",
+    "#...#...#......##..E!..E!......#",
+    "#.P1..L1..P2...##......B.......#",
+    "#...#...#......##.....#.#......#",
+    "######G4#########.....#.#......#",
+    "#.......#.............+........#",
+    "#.C2....#......######+##########",
+    "#.......+......#...~...~...~...#",
+    "#...B...#......#.~...~...~...~.#",
+    "#.......#..e2..#.~..e4...~..C3.#",
+    "#####K1##......#.~...~...~...~.#",
+    "#.......#......#...~...~...~...#",
+    "#..e1...#......######K2#########",
+    "#.......#.............#........#",
+    "#...B...+.............+...L2...#",
+    "#.......#......B......#...C5...#",
+    "#########.....#.#.....#........#",
+    "#.......?.....#.#.....##########",
+    "#.C1....#.....#.#..............#",
+    "#.......#.....#.#......^..^....#",
+    "#########.....#.#......^..^....#",
+    "#.............#.#..............#",
+    "#......B......+.+......B.......#",
+    "#.............#S#..............#",
+    "#.............#.#..............#",
+    "################################",
+    "################################"
+  ],
+  "props": {
+    "8,19":  { "type": "door", "id": "DR1", "open": false },
+    "12,11": { "type": "door", "id": "DR2", "open": false },
+    "10,19": { "type": "door", "id": "DR3", "open": false },
+    "22,19": { "type": "door", "id": "DR4", "open": false },
+    "6,5":   { "type": "door", "id": "DR5", "open": true },
+    "5,15":  { "type": "gate_key", "id": "K1", "open": false },
+    "22,17": { "type": "gate_key", "id": "K2", "open": false },
+    "6,9":   { "type": "gate_cw", "id": "G4", "open": false },
+    "23,3":  { "type": "gate_cw", "id": "G3", "open": false },
+    "22,3":  { "type": "gear_socket", "id": "GH1", "slotted": false },
+    "8,22":  { "type": "secret", "id": "R7", "open": false },
+    "3,7":   { "type": "plate", "id": "P1", "pressed": false, "minKg": 4.0 },
+    "10,7":  { "type": "plate", "id": "P2", "pressed": false, "minKg": 4.0 },
+    "6,7":   { "type": "lever", "id": "L1", "active": false },
+    "26,19": { "type": "lever", "id": "L2", "active": false },
+    "23,24": { "type": "spikes", "id": "SP1", "armed": true },
+    "26,24": { "type": "spikes", "id": "SP2", "armed": true },
+    "23,25": { "type": "spikes", "id": "SP3", "armed": true },
+    "26,25": { "type": "spikes", "id": "SP4", "armed": true },
+    "15,20": { "type": "brazier", "id": "B1" },
+    "4,13":  { "type": "brazier", "id": "B2" },
+    "4,19":  { "type": "brazier", "id": "B3" },
+    "23,7":  { "type": "brazier", "id": "B4" }
+  },
+  "containers": {
+    "2,23": { "id": "C1", "label": "Scribe's Iron Chest", "items": [
+      { "name": "Wound Mainspring Core", "kg": 0.5 },
+      { "name": "Serrated Halberd", "kg": 6.0 }
+    ]},
+    "2,11": { "id": "C2", "label": "Lectern", "items": [
+      { "name": "Chime Codex", "kg": 0.2 },
+      { "name": "Tallow Flask", "kg": 0.5 }
+    ]},
+    "28,14": { "id": "C3", "label": "Sunken Coffer", "items": [
+      { "name": "Heavy Bronze Gear", "kg": 8.0 },
+      { "name": "Salt Rations", "kg": 0.4 }
+    ]},
+    "2,2": { "id": "C4", "label": "Reliquary", "items": [
+      { "name": "The Brass Astrolabe", "kg": 1.0 },
+      { "name": "Heavy Iron Ingot", "kg": 5.0 }
+    ]},
+    "26,20": { "id": "C5", "label": "Alcove Cache", "items": [
+      { "name": "Silver Tuning Fork", "kg": 0.3 }
+    ]}
+  },
+  "enemies": [
+    { "id": "boss", "name": "The Bell-Warden", "x": 19, "y": 5, "w": 2, "h": 2,
+      "hp": 180, "maxHp": 180, "armor": 4, "dmg": 24, "cd": 2.5, "telegraph": 0.8,
+      "weakFire": false, "shieldedFront": false, "facing": 2 },
+    { "id": "e1", "name": "Mire Skitterer", "x": 4, "y": 17, "w": 1, "h": 1,
+      "hp": 28, "maxHp": 28, "armor": 0, "dmg": 6, "cd": 1.8, "telegraph": 0.5,
+      "weakFire": true, "shieldedFront": false, "facing": 2 },
+    { "id": "e2", "name": "Brass Penitent", "x": 11, "y": 14, "w": 1, "h": 1,
+      "hp": 65, "maxHp": 65, "armor": 6, "dmg": 14, "cd": 2.8, "telegraph": 0.6,
+      "weakFire": false, "shieldedFront": true, "facing": 2 },
+    { "id": "e3", "name": "Brass Penitent", "x": 7, "y": 3, "w": 1, "h": 1,
+      "hp": 65, "maxHp": 65, "armor": 6, "dmg": 14, "cd": 2.8, "telegraph": 0.6,
+      "weakFire": false, "shieldedFront": true, "facing": 2 },
+    { "id": "e4", "name": "Mire Skitterer", "x": 20, "y": 14, "w": 1, "h": 1,
+      "hp": 28, "maxHp": 28, "armor": 0, "dmg": 6, "cd": 1.8, "telegraph": 0.5,
+      "weakFire": true, "shieldedFront": false, "facing": 2 }
+  ]
+}

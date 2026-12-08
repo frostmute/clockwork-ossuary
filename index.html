@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>CLOCKWORK OSSUARY — Floor 1: The Flooded Scriptorium</title>
+    <link rel="stylesheet" href="/src/styles/hud.css" />
+  </head>
+  <body>
+    <div id="hud" class="hud">
+      <div class="zone viewport">
+        <canvas id="viewport3d" width="640" height="400"></canvas>
+      </div>
+      <div class="zone party" id="party-panel">
+        <!-- 2x2 character portraits, HP/Stamina, paper-doll drawer -->
+      </div>
+      <div class="zone movement" id="movement-panel">
+        <!-- Directional pad + analog brass compass dome -->
+        <canvas id="compass" width="120" height="120"></canvas>
+      </div>
+      <div class="zone log" id="log-panel">
+        <pre id="event-chronicle" class="chronicle"></pre>
+        <canvas id="automap" width="320" height="320"></canvas>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
