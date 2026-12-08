@@ -15,19 +15,21 @@ function closedBarrier(prop: PropState | undefined): boolean {
   return false;
 }
 
+/** Terrain shared by party movement, enemies and line of sight. */
+export function terrainOpen(state: GameState, x: number, y: number): boolean {
+  const tile = state.grid[y]?.[x];
+  return tile !== undefined && tile !== '#' && !closedBarrier(state.props[`${x},${y}`]);
+}
+
+export function occupies(enemy: EnemyData, x: number, y: number): boolean {
+  return enemy.hp > 0 && x >= enemy.x && x < enemy.x + enemy.w && y >= enemy.y && y < enemy.y + enemy.h;
+}
+
 /** Tile-level walkability: walls, closed barriers, the party tile, and other enemies' footprints all block. */
 export function isWalkable(state: GameState, x: number, y: number, mover: Footprint): boolean {
-  if (x < 0 || y < 0 || x >= state.width || y >= state.height) return false;
-  const tile = state.grid[y]?.[x];
-  if (tile === undefined || tile === '#') return false;
-  if (closedBarrier(state.props[`${x},${y}`])) return false;
-  if (state.partyPos.x === x && state.partyPos.y === y) return false;
-  for (const other of state.enemies) {
-    if (other.hp <= 0) continue;
-    if (other.id === mover.id) continue; // self
-    if (x >= other.x && x < other.x + other.w && y >= other.y && y < other.y + other.h) return false;
-  }
-  return true;
+  return terrainOpen(state, x, y)
+    && (state.partyPos.x !== x || state.partyPos.y !== y)
+    && !state.enemies.some((other) => other.id !== mover.id && occupies(other, x, y));
 }
 
 /** Does the mover's full w×h footprint fit at (x, y)? */
@@ -62,9 +64,7 @@ export function distanceField(state: GameState): number[][] {
       const ny = cur.y + n.dy;
       const row = dist[ny];
       if (!row || row[nx] !== -1) continue;
-      const tile = state.grid[ny]?.[nx];
-      if (tile === undefined || tile === '#') continue;
-      if (closedBarrier(state.props[`${nx},${ny}`])) continue;
+      if (!terrainOpen(state, nx, ny)) continue;
       row[nx] = d + 1;
       queue.push({ x: nx, y: ny });
     }

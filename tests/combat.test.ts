@@ -21,8 +21,7 @@ describe('combat', () => {
     const vanguard = state.party[0]!;
     vanguard.inventory.push(
       { invId: 10, name: 'Heavy Bronze Gear', kg: 8.0 },
-      { invId: 11, name: 'Heavy Iron Ingot', kg: 5.0 },
-      { invId: 12, name: 'Serrated Halberd', kg: 6.0 }
+      { invId: 11, name: 'Heavy Iron Ingot', kg: 5.0 }
     );
     expect(encumbranceTier(vanguard)).toBe('Burdened');
     expect(cooldownMultiplier(vanguard)).toBe(1.25);
@@ -35,7 +34,7 @@ describe('combat', () => {
     state.partyPos = { x: 11, y: 15 };
     penitent.facing = 2;
     partyAttack(state, 0, []);
-    expect(penitent.maxHp - penitent.hp).toBeLessThanOrEqual(4);
+    expect(penitent.maxHp - penitent.hp).toBe(4);
     // Pivot the Penitent away: the same position is now its rear arc.
     state.party[0]!.cooldown = 0;
     penitent.facing = 0;
@@ -55,7 +54,9 @@ describe('combat', () => {
     expect(e1.windupRemaining).toBe(e1.telegraph); // 0.5s telegraph, no damage yet
     expect(events.some((ev) => ev.type === 'SFX' && ev.cue === 'windup')).toBe(true);
     expect(totalHp()).toBe(hpBefore);
-    for (let i = 0; i < 10; i++) stepSimulation(state, 0.05); // telegraph elapses
+    for (let i = 0; i < 9; i++) stepSimulation(state, 0.05);
+    expect(totalHp()).toBe(hpBefore);
+    stepSimulation(state, 0.05); // The tenth tick lands.
     expect(totalHp()).toBeLessThan(hpBefore);
     expect(e1.cd).toBe(2.5); // full cooldown after a connected strike
   });
@@ -82,6 +83,7 @@ describe('combat', () => {
   it('summons a Mire Skitterer when the Bell-Warden drops to 50% HP', () => {
     const state = freshWorld();
     const boss = state.enemies[0]!;
+    state.partyPos = { x: 19, y: 7 };
     boss.hp = 90;
     const countBefore = state.enemies.length;
     partyAttack(state, 0, []);

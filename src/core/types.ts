@@ -16,7 +16,7 @@ export type GameAction =
   | { type: 'ATTACK'; charIdx: number }
   | { type: 'CAST_RUNE'; glyph: RuneGlyph }
   | { type: 'TOGGLE_STANCE'; charIdx: number }
-  | { type: 'DROP_ITEM'; invIdx: number }
+  | { type: 'DROP_ITEM'; charIdx?: number; invIdx: number }
   | { type: 'REFILL_TALLOW' }
   | { type: 'CAMP' }
   | { type: 'SET_STAMP'; x: number; y: number; stamp: 'skull' | 'chest' | 'gate' | null };
@@ -113,6 +113,8 @@ export interface GameState {
   props: Record<string, PropState>;
   containers: Record<string, ContainerData>;
   enemies: EnemyData[];
+  groundItems: Record<string, ItemState[]>;
+  nextItemId: number;
   stamps: Record<string, 'skull' | 'chest' | 'gate'>; // automap pins, key "x,y"
   runeQueue: RuneGlyph[];             // Chanter's chime sequence; resolves on the 3rd glyph
   chainA: boolean;                    // Counterweight chain (West wing)

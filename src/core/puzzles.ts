@@ -1,103 +1,119 @@
-import type { GameEvent, GameState, PropState } from './types';
+import type { GameEvent, GameState, ItemState } from './types';
 import { propAt } from './mapParser';
+import { occupies } from './pathfinding';
 
-/** A dropped item or standing party member can depress a plate. */
-export function setPlate(state: GameState, plate: PropState, pressedByKg: number, events: GameEvent[]): void {
-  if (plate.type !== 'plate' || plate.pressed) return;
-  if ((plate.minKg ?? 4.0) > pressedByKg) return;
-  plate.pressed = true;
-  events.push({ type: 'SFX', cue: 'chime' });
-  events.push({ type: 'LOG', message: `${plate.id} depresses with a heavy stone click.`, level: 'info' });
-}
-
-/** Toggle a lever; evaluated after plate states are updated. */
-export function toggleLever(state: GameState, lever: PropState, events: GameEvent[]): void {
-  if (lever.type !== 'lever') return;
-  lever.active = !lever.active;
-  evaluateGateChains(state, events);
-}
-
-/** Gate-chain resolution: the heart of the Counterweight + Bronze Gear locks. */
-export function evaluateGateChains(state: GameState, events: GameEvent[]): void {
-  const p1 = state.props['3,7'];
-  const p2 = state.props['10,7'];
-  const l1 = state.props['6,7'];
-  const g4 = state.props['6,9'];
-  const gh1 = state.props['22,3'];
-  const g3 = state.props['23,3'];
-
-  // Chain A: both plates pressed and Lever L1 pulled -> G4 opens, half of G3's chain engages.
-  if (p1?.pressed && p2?.pressed && l1?.active) {
-    if (!state.chainA) {
-      state.chainA = true;
-      if (g4) g4.open = true;
-      events.push({ type: 'LOG', message: 'Counterweight Chain A engages; G4 grinds open.', level: 'info' });
+export function updatePlates(state: GameState, events: GameEvent[]): void {
+  for (const [key, plate] of Object.entries(state.props)) {
+    if (plate.type !== 'plate') continue;
+    const [x = -1, y = -1] = key.split(',').map(Number);
+    const occupied = key === `${state.partyPos.x},${state.partyPos.y}`
+      || state.enemies.some((enemy) => occupies(enemy, x, y));
+    const kg = (state.groundItems[key] ?? []).reduce((weight, item) => weight + item.kg, 0);
+    const pressed = occupied || kg >= (plate.minKg ?? 4);
+    if (pressed !== plate.pressed) {
+      events.push({ type: 'LOG', message: `${plate.id} ${pressed ? 'depresses' : 'releases'}.`, level: 'info' });
+      if (pressed) events.push({ type: 'SFX', cue: 'chime' });
+      plate.pressed = pressed;
     }
   }
+}
 
-  // Chain B: the Heavy Bronze Gear slotted into the housing beside G3.
-  if (gh1?.slotted) {
-    state.chainB = true;
-  }
-
-  // G3 rises only when both independent locks are engaged.
+export function evaluateGateChains(state: GameState, events: GameEvent[]): void {
+  const g3 = state.props['23,3'];
   if (state.chainA && state.chainB && g3 && !g3.open) {
     g3.open = true;
-    events.push({ type: 'VICTORY' });
+    events.push({ type: 'SFX', cue: 'chime' });
     events.push({ type: 'LOG', message: 'Portcullis G3 rises. The descent to Floor 2 lies open.', level: 'info' });
   }
 }
 
-/** Spike grates cycle every 3.0 s (60 ticks at FIXED_DT = 0.05). */
-export const SPIKE_CYCLE_TICKS = 60;
-
-export function tickSpikes(state: GameState, events: GameEvent[]): void {
-  if (state.tick % SPIKE_CYCLE_TICKS !== 0) return;
-  const anyArmed = Object.values(state.props).some((p) => p.type === 'spikes' && p.armed !== false);
-  state.spikesExtended = !state.spikesExtended && anyArmed;
-  for (const prop of Object.values(state.props)) {
-    if (prop.type === 'spikes') prop.armed = state.spikesExtended;
-  }
-  if (!state.spikesExtended) return;
-  // TODO(implementation): damage party/enemies standing on extended spike tiles (18 DMG).
-  void events;
+function log(events: GameEvent[], message: string, level: 'info' | 'warn' | 'loot' = 'info'): void {
+  events.push({ type: 'LOG', message, level });
 }
 
-/** Interact with any prop tile: doors, keys, secrets, levers, gear sockets. */
+function consumeItem(state: GameState, name: string): boolean {
+  for (const char of state.party) {
+    const index = char.inventory.findIndex((item) => item.name === name);
+    if (index >= 0) {
+      char.inventory.splice(index, 1);
+      return true;
+    }
+  }
+  return false;
+}
+
+export function collectItems(state: GameState, items: ItemState[], events: GameEvent[]): void {
+  const carrier = state.party.find((char) => char.hp > 0);
+  if (!carrier) return;
+  for (const item of items) {
+    carrier.inventory.push(item);
+    log(events, `${carrier.name} picks up ${item.name} (${item.kg} kg).`, 'loot');
+  }
+}
+
 export function interactProp(state: GameState, x: number, y: number, events: GameEvent[]): void {
+  if (Math.abs(x - state.partyPos.x) + Math.abs(y - state.partyPos.y) > 1) {
+    log(events, 'Too far to interact.', 'warn');
+    return;
+  }
+  const key = `${x},${y}`;
   const prop = propAt(state, x, y);
-  if (!prop) return;
-  switch (prop.type) {
+  const container = state.containers[key];
+  const dropped = state.groundItems[key];
+  if (dropped?.length) {
+    collectItems(state, dropped, events);
+    delete state.groundItems[key];
+  }
+  if (container?.items.length) {
+    collectItems(state, container.items.map((item) => ({ ...item, invId: state.nextItemId++ })), events);
+    container.items = [];
+  }
+
+  switch (prop?.type) {
     case 'door':
     case 'secret':
-      prop.open = true;
-      events.push({ type: 'SFX', cue: 'bump' });
-      break;
-    case 'gate_key': {
-      const hasKey = state.party.some((c) => c.inventory.some((i) => i.name === 'Rusty Key'));
-      // TODO(implementation): consume the correct numbered Rusty Key (G1/G2, K1/K2).
-      if (hasKey && !prop.open) {
+      if (!prop.open) {
         prop.open = true;
-        events.push({ type: 'SFX', cue: 'chime' });
+        log(events, `${prop.id} opens.`);
       }
       break;
-    }
+    case 'gate_key':
+      if (prop.open) break;
+      if (consumeItem(state, 'Rusty Key')) {
+        prop.open = true;
+        log(events, `A Rusty Key unlocks ${prop.id}.`);
+      } else log(events, `${prop.id} requires a Rusty Key.`, 'warn');
+      break;
     case 'lever':
-      toggleLever(state, prop, events);
-      break;
-    case 'gear_socket': {
-      const carrier = state.party.find((c) => c.inventory.some((i) => i.name === 'Heavy Bronze Gear'));
-      if (carrier && !prop.slotted) {
-        carrier.inventory = carrier.inventory.filter((i) => i.name !== 'Heavy Bronze Gear');
-        prop.slotted = true;
-        evaluateGateChains(state, events);
+      if (prop.id === 'L1' && !state.chainA) {
+        if (state.props['3,7']?.pressed && state.props['10,7']?.pressed) {
+          prop.active = state.chainA = true;
+          const gate = state.props['6,9'];
+          if (gate) gate.open = true;
+          log(events, 'Counterweight Chain A engages. G4 grinds open.');
+        } else log(events, 'L1 resists. Both pressure plates need weight.', 'warn');
+      } else if (prop.id === 'L2') {
+        prop.active = !prop.active;
+        state.spikesExtended = !prop.active;
+        for (const spike of Object.values(state.props)) {
+          if (spike.type === 'spikes') spike.armed = !prop.active;
+        }
+        log(events, prop.active ? 'L2 disarms the spike grates.' : 'L2 re-arms the spike grates.');
       }
       break;
-    }
-    case 'plate':
-      // Plates depress from occupancy, not interaction; handled by stepSimulation.
-      break;
-    default:
+    case 'gear_socket':
+      if (prop.slotted) break;
+      if (consumeItem(state, 'Heavy Bronze Gear')) {
+        prop.slotted = state.chainB = true;
+        log(events, 'Heavy Bronze Gear seats in the housing. Chain B engages.');
+      } else log(events, 'The housing requires the Heavy Bronze Gear.', 'warn');
       break;
   }
+}
+
+export const SPIKE_CYCLE_TICKS = 60;
+
+export function tickSpikes(state: GameState): void {
+  if (state.tick % SPIKE_CYCLE_TICKS !== 0 || state.props['26,19']?.active) return;
+  state.spikesExtended = !state.spikesExtended;
 }

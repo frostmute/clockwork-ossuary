@@ -34,15 +34,15 @@ describe('runic chimes', () => {
     const dry = freshWorld();
     const wetEnemy = wet.enemies.find((e) => e.id === 'e4')!;
     const dryEnemy = dry.enemies.find((e) => e.id === 'e4')!;
-    wet.partyPos = { x: 20, y: 17 }; // within 4 tiles of e4 (20,14)
-    dry.partyPos = { x: 20, y: 17 };
+    wet.partyPos = { x: 20, y: 16 }; // within 4 tiles of e4 (20,14)
+    dry.partyPos = { x: 20, y: 16 };
     wet.grid[14]![20] = '~'; // e4's tile in brine
     dry.grid[14]![20] = '.'; // same tile lifted out of the brine
     const combo = ['Lux', 'Ferrum', 'Lux'] as const;
     for (const glyph of combo) castRune(wet, glyph, []);
     for (const glyph of combo) castRune(dry, glyph, []);
-    const wetDamage = 28 - wetEnemy.hp;
-    const dryDamage = 28 - dryEnemy.hp;
+    const wetDamage = wetEnemy.maxHp - wetEnemy.hp;
+    const dryDamage = dryEnemy.maxHp - dryEnemy.hp;
     expect(dryDamage).toBeGreaterThan(0);
     expect(wetDamage).toBe(dryDamage * 2);
   });

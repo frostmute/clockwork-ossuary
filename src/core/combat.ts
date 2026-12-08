@@ -1,6 +1,7 @@
 import { nextRandom } from './prng';
-import { nextEnemyStep } from './pathfinding';
-import type { CharacterState, Direction, EnemyData, EncumbranceTier, GameEvent, GameState, ItemState } from './types';
+import { nextEnemyStep, terrainOpen } from './pathfinding';
+import { tickTimer } from './clock';
+import type { CharacterState, Direction, EnemyData, EncumbranceTier, GameEvent, GameState } from './types';
 
 const NIMBLE_MULT = 1.0;
 const BURDENED_MULT = 1.25;
@@ -26,10 +27,6 @@ export function cooldownMultiplier(char: CharacterState): number {
   }
 }
 
-const FACING_VECTORS: Array<{ dx: number; dy: number }> = [
-  { dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }
-];
-
 export type AttackArc = 'front' | 'side' | 'rear';
 
 /**
@@ -50,39 +47,35 @@ export function attackArc(state: GameState, enemy: EnemyData): AttackArc {
 
 export function partyAttack(state: GameState, charIdx: number, events: GameEvent[]): void {
   const char = state.party[charIdx];
-  if (!char || char.cooldown > 0) return;
-
-  // Cooldown sweep per weapon; dims the icon until ready.
+  if (!char || char.hp <= 0 || char.cooldown > 0) return;
+  const reach = char.inventory.some((item) => item.name === 'Serrated Halberd') ? 2 : char.row === 0 ? 1 : 0;
+  const target = reach > 0 && nearestTarget(state, reach === 1 ? Math.SQRT2 : reach);
+  if (!target) return;
   char.cooldown = char.baseAtkCd * cooldownMultiplier(char);
-
-  // TODO(implementation): target selection within reach by row (front: melee,
-  // back: reach weapons); rune casting lives in runic.ts.
-  const boss = state.enemies[0];
-  if (!boss) return;
 
   const rng = nextRandom(state.seed);
   state.seed = rng.nextSeed;
 
   // Flanking-position scoring: the tower shield guards only the front arc;
   // side and rear arcs take the full 1.35x flank multiplier.
-  const arc = attackArc(state, boss);
+  const arc = attackArc(state, target);
   let damage: number;
-  if (arc === 'front' && boss.shieldedFront) {
+  if (arc === 'front' && target.shieldedFront) {
     damage = 4; // tower shield deflection
   } else {
     damage = Math.round(12 * (arc === 'front' ? 1.0 : 1.35));
   }
-  if (boss.weakFire && rng.value > 0.5) damage *= 2; // placeholder elemental check
+  if (target.weakFire && rng.value > 0.5) damage *= 2; // placeholder elemental check
 
-  boss.hp = Math.max(0, boss.hp - damage);
+  target.hp = Math.max(0, target.hp - damage);
   events.push({ type: 'SFX', cue: damage > 8 ? 'hit_heavy' : 'hit_light' });
-  events.push({ type: 'LOG', message: `${char.name} strikes ${boss.name} for ${damage}.`, level: 'combat' });
+  events.push({ type: 'LOG', message: `${char.name} strikes ${target.name} for ${damage}.`, level: 'combat' });
 
-  if (boss.hp <= boss.maxHp * 0.5 && !boss.summonedAdd) {
-    summonBellWardenAdd(state, boss, events);
+  if (target.id === 'boss' && target.hp <= target.maxHp * 0.5 && !target.summonedAdd) {
+    summonBellWardenAdd(state, target, events);
   }
-  if (boss.hp <= 0) {
-    events.push({ type: 'LOG', message: `${boss.name} collapses into scrap.`, level: 'combat' });
+  if (target.hp <= 0) {
+    events.push({ type: 'LOG', message: `${target.name} collapses into scrap.`, level: 'combat' });
   }
 }
 
@@ -109,16 +102,49 @@ export function summonBellWardenAdd(state: GameState, boss: EnemyData, events: G
 const ENEMY_AGGRO_TILES = 8; // enemies activate within this Euclidean range
 const ENEMY_MOVE_EVERY = 4;  // one step per 4 ticks (200 ms) keeps grid pacing readable
 
-/** Any tile of the enemy's w×h footprint within Chebyshev 1 of the party tile. */
-export function footprintAdjacent(state: GameState, enemy: EnemyData): boolean {
-  for (let oy = 0; oy < enemy.h; oy++) {
-    for (let ox = 0; ox < enemy.w; ox++) {
-      const tx = enemy.x + ox;
-      const ty = enemy.y + oy;
-      if (Math.max(Math.abs(tx - state.partyPos.x), Math.abs(ty - state.partyPos.y)) <= 1) return true;
+function clearAttackPath(state: GameState, x: number, y: number): boolean {
+  let { x: px, y: py } = state.partyPos;
+  const steps = Math.max(Math.abs(x - px), Math.abs(y - py));
+  const startX = px;
+  const startY = py;
+  for (let i = 1; i <= steps; i++) {
+    const nx = Math.round(startX + (x - startX) * i / steps);
+    const ny = Math.round(startY + (y - startY) * i / steps);
+    if (!terrainOpen(state, nx, ny)) return false;
+    if (nx !== px && ny !== py && !terrainOpen(state, nx, py) && !terrainOpen(state, px, ny)) return false;
+    px = nx;
+    py = ny;
+  }
+  return true;
+}
+
+function footprintDistance(state: GameState, enemy: EnemyData): number {
+  let nearest = Infinity;
+  for (let y = enemy.y; y < enemy.y + enemy.h; y++) {
+    for (let x = enemy.x; x < enemy.x + enemy.w; x++) {
+      const distance = Math.hypot(x - state.partyPos.x, y - state.partyPos.y);
+      if (distance < nearest && clearAttackPath(state, x, y)) nearest = distance;
     }
   }
-  return false;
+  return nearest;
+}
+
+export function nearestTarget(state: GameState, reach: number): EnemyData | undefined {
+  let target: EnemyData | undefined;
+  let nearest = Infinity;
+  for (const enemy of state.enemies) {
+    if (enemy.hp <= 0) continue;
+    const distance = footprintDistance(state, enemy);
+    if (distance <= reach && distance < nearest) {
+      target = enemy;
+      nearest = distance;
+    }
+  }
+  return target;
+}
+
+export function footprintAdjacent(state: GameState, enemy: EnemyData): boolean {
+  return footprintDistance(state, enemy) <= Math.SQRT2;
 }
 
 /** Deterministic pivot: face the dominant axis toward the party tile. */
@@ -129,11 +155,11 @@ export function faceTowardParty(state: GameState, enemy: EnemyData): void {
   else enemy.facing = (dy >= 0 ? 2 : 0) as Direction;
 }
 
-export function tickEnemies(state: GameState, dt: number, events: GameEvent[]): void {
+export function tickEnemies(state: GameState, events: GameEvent[]): void {
   state.nearDanger = false;
   for (const enemy of state.enemies) {
     if (enemy.hp <= 0) continue;
-    enemy.cd = Math.max(0, enemy.cd - dt);
+    enemy.cd = tickTimer(enemy.cd);
 
     const dist = Math.hypot(enemy.x - state.partyPos.x, enemy.y - state.partyPos.y);
     if (dist <= 4.5) state.nearDanger = true;
@@ -147,7 +173,7 @@ export function tickEnemies(state: GameState, dt: number, events: GameEvent[]): 
     // Wind-up in progress: tick the telegraph down, then strike or whiff.
     const windup = enemy.windupRemaining ?? 0;
     if (windup > 0) {
-      const remaining = windup - dt;
+      const remaining = tickTimer(windup);
       if (remaining > 0) {
         enemy.windupRemaining = remaining;
         continue;
@@ -155,12 +181,15 @@ export function tickEnemies(state: GameState, dt: number, events: GameEvent[]): 
       enemy.windupRemaining = 0;
       if (!adjacent) {
         events.push({ type: 'LOG', message: `${enemy.name}'s swing finds empty air.`, level: 'combat' });
+        enemy.pendingVictimId = null;
         enemy.cd = 1.0; // whiff recovery is shorter than a full cooldown
         continue;
       }
-      const victim = state.party.find((c) => c.id === enemy.pendingVictimId) ?? state.party[0];
+      const victim = state.party.find((c) => c.id === enemy.pendingVictimId && c.hp > 0);
       if (victim) damageParty(state, victim.id, enemy.dmg, events);
+      enemy.pendingVictimId = null;
       enemy.cd = 2.5;
+      if (state.defeat) return;
       continue;
     }
 
@@ -169,7 +198,8 @@ export function tickEnemies(state: GameState, dt: number, events: GameEvent[]): 
         // Begin the telegraph: 0.5s Skitterers, 0.6s Penitents, 0.8s Bell-Warden.
         const rng = nextRandom(state.seed);
         state.seed = rng.nextSeed;
-        const victim = state.party[Math.floor(rng.value * state.party.length)] ?? state.party[0];
+        const living = state.party.filter((c) => c.hp > 0);
+        const victim = living[Math.floor(rng.value * living.length)];
         enemy.pendingVictimId = victim?.id ?? null;
         enemy.windupRemaining = enemy.telegraph;
         events.push({ type: 'SFX', cue: 'windup' });
@@ -202,8 +232,4 @@ export function damageParty(state: GameState, charId: string, baseDamage: number
     state.defeat = true;
     events.push({ type: 'DEFEAT' });
   }
-}
-
-export function pickPocketLoot(containerItems: ItemState[]): ItemState[] {
-  return [...containerItems]; // TODO(implementation): loot transfer with weight checks.
 }

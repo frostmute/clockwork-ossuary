@@ -34,8 +34,8 @@ export function createInitialWorld(floor: FloorData, seed = 1337): GameState {
     stance: p.className === 'Vanguard' ? 'shield' : 'normal',
     cooldown: 0,
     inventory: i === 0
-      ? [{ invId: 1, name: 'Throwing Stone', kg: 4.2 }]
-      : []
+      ? [{ invId: 1, name: 'Throwing Stone', kg: 4.2 }, { invId: 2, name: 'Rusty Key', kg: 0 }]
+      : i === 1 ? [{ invId: 3, name: 'Rusty Key', kg: 0 }] : []
   }));
 
   return {
@@ -52,6 +52,8 @@ export function createInitialWorld(floor: FloorData, seed = 1337): GameState {
     props: structuredClone(floor.props),
     containers: structuredClone(floor.containers),
     enemies: structuredClone(floor.enemies),
+    groundItems: {},
+    nextItemId: 4,
     stamps: {},
     runeQueue: [],
     chainA: false,

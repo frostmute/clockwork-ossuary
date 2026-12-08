@@ -1,4 +1,4 @@
-import { cooldownMultiplier, summonBellWardenAdd } from './combat';
+import { cooldownMultiplier, nearestTarget, summonBellWardenAdd } from './combat';
 import type { CharacterState, GameEvent, GameState, RuneGlyph } from './types';
 
 /** The Chanter combines 3 brass tuning glyphs; the chime resolves on the third. */
@@ -52,17 +52,7 @@ export function resolveChime(state: GameState, combo: RuneGlyph[], chanter: Char
   const shock = lux > 0 && ferrum > 0;
   const lightMinutes = lux * 2;
 
-  // Deterministic target: nearest living enemy, ties broken by array order.
-  let target: GameState['enemies'][number] | undefined;
-  let bestDist = Infinity;
-  for (const enemy of state.enemies) {
-    if (enemy.hp <= 0) continue;
-    const d = Math.hypot(enemy.x - state.partyPos.x, enemy.y - state.partyPos.y);
-    if (d <= CHIME_RANGE_TILES && d < bestDist) {
-      bestDist = d;
-      target = enemy;
-    }
-  }
+  const target = nearestTarget(state, CHIME_RANGE_TILES);
 
   chanter.cooldown = chanter.baseAtkCd * cooldownMultiplier(chanter);
   state.tallowMinutes = Math.min(12, state.tallowMinutes + lightMinutes);

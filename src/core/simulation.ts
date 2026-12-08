@@ -1,10 +1,11 @@
-import { propAt } from './mapParser';
-import { evaluateGateChains, interactProp, setPlate, tickSpikes } from './puzzles';
+import { isWalkable } from './pathfinding';
+import { FIXED_DT, tickTimer } from './clock';
+import { evaluateGateChains, interactProp, updatePlates, tickSpikes } from './puzzles';
 import { partyAttack, tickEnemies } from './combat';
 import { castRune } from './runic';
 import type { GameAction, GameEvent, GameState } from './types';
 
-export const FIXED_DT = 0.05; // 50 ms deterministic tick
+export { FIXED_DT } from './clock';
 
 /** Deep-clone via JSON: deterministic, no structuredClone/browser APIs. */
 export function cloneState(state: GameState): GameState {
@@ -16,6 +17,7 @@ export const DIR_VECTORS = [
 ] as const;
 
 export function dispatchAction(state: GameState, action: GameAction): { state: GameState; events: GameEvent[] } {
+  if (state.victory || state.defeat) return { state, events: [] };
   const next = cloneState(state);
   const events: GameEvent[] = [];
 
@@ -28,16 +30,16 @@ export function dispatchAction(state: GameState, action: GameAction): { state: G
       const nx = next.partyPos.x + step.dx * sign;
       const ny = next.partyPos.y + step.dy * sign;
       const tile = next.grid[ny]?.[nx];
-      if (tile === '#' || tile === undefined) {
+      if (sign === 0) break;
+      if (!isWalkable(next, nx, ny, { x: nx, y: ny, w: 1, h: 1 })) {
         events.push({ type: 'SFX', cue: 'bump' });
+        events.push({ type: 'LOG', message: 'Blocked.', level: 'warn' });
       } else {
         next.partyPos = { x: nx, y: ny };
         events.push({ type: 'SFX', cue: tile === '~' ? 'step_water' : 'step_stone' });
-        // Standing on (or stepping onto) plates presses them.
-        for (const prop of Object.values(next.props)) {
-          if (prop.type === 'plate' && `${nx},${ny}` === propKeyOf(next, prop)) {
-            setPlate(next, prop, heaviestKg(next), events);
-          }
+        if (tile === 'D' && next.chainA && next.chainB) {
+          next.victory = true;
+          events.push({ type: 'VICTORY' });
         }
       }
       break;
@@ -62,12 +64,15 @@ export function dispatchAction(state: GameState, action: GameAction): { state: G
       break;
     }
     case 'DROP_ITEM': {
-      const char = next.party.find((c) => c.inventory[action.invIdx]);
+      const char = action.charIdx === undefined
+        ? next.party.find((c) => c.inventory[action.invIdx])
+        : next.party[action.charIdx];
       const item = char?.inventory[action.invIdx];
       if (char && item) {
-        char.inventory = char.inventory.filter((i) => i.invId !== item.invId);
+        char.inventory.splice(action.invIdx, 1);
+        const key = `${next.partyPos.x},${next.partyPos.y}`;
+        (next.groundItems[key] ??= []).push(item);
         events.push({ type: 'LOG', message: `${char.name} drops the ${item.name} (${item.kg} kg).`, level: 'info' });
-        evaluateGateChains(next, events); // a heavy item on a plate can hold a switch
       }
       break;
     }
@@ -89,23 +94,16 @@ export function dispatchAction(state: GameState, action: GameAction): { state: G
     }
   }
 
+  updatePlates(next, events);
+  evaluateGateChains(next, events);
   return { state: next, events };
 }
 
-function heaviestKg(state: GameState): number {
-  return Math.max(0, ...state.party.flatMap((c) => c.inventory.map((i) => i.kg)));
-}
-
-function propKeyOf(state: GameState, prop: { id: string }): string {
-  for (const [key, value] of Object.entries(state.props)) {
-    if (value.id === prop.id) return key;
-  }
-  return '';
-}
-
-/** Advance the simulation by exactly dt seconds (call with FIXED_DT). */
-export function stepSimulation(state: GameState, dtSec: number): GameEvent[] {
+/** Advance the simulation by one fixed tick. */
+export function stepSimulation(state: GameState, dtSec = FIXED_DT): GameEvent[] {
+  if (dtSec !== FIXED_DT) throw new RangeError('Simulation requires a fixed time step.');
   const events: GameEvent[] = [];
+  if (state.victory || state.defeat) return events;
   state.tick += 1;
 
   // Torch burn: 12 minutes of oil per torch, burning in real time.
@@ -113,11 +111,12 @@ export function stepSimulation(state: GameState, dtSec: number): GameEvent[] {
 
   // Cooldown sweeps tick down for every character.
   for (const char of state.party) {
-    char.cooldown = Math.max(0, char.cooldown - dtSec);
+    char.cooldown = tickTimer(char.cooldown);
   }
 
-  tickSpikes(state, events);
-  tickEnemies(state, dtSec, events);
+  tickSpikes(state);
+  tickEnemies(state, events);
+  updatePlates(state, events);
   evaluateGateChains(state, events);
 
   return events;

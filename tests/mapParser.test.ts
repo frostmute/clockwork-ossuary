@@ -29,3 +29,14 @@ describe('mapParser', () => {
     expect(propAt(world, 8, 22)?.id).toBe('R7');
   });
 });
+
+it('gives each expedition independent props, loot and enemies', () => {
+  const first = createInitialWorld(floor1 as never);
+  const second = createInitialWorld(floor1 as never);
+  first.props['23,3']!.open = true;
+  first.containers['28,14']!.items.length = 0;
+  first.enemies[0]!.hp = 0;
+  expect(second.props['23,3']?.open).toBe(false);
+  expect(second.containers['28,14']?.items[0]?.name).toBe('Heavy Bronze Gear');
+  expect(second.enemies[0]?.hp).toBe(180);
+});
