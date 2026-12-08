@@ -18,7 +18,7 @@ describe('runic chimes', () => {
 
   it('resolves the full Codex chord on the third glyph', () => {
     const state = freshWorld();
-    const boss = state.enemies[0];
+    const boss = state.enemies[0]!;
     state.partyPos = { x: 19, y: 7 }; // within chime range of the boss (19,5)
     castRune(state, 'Ignis', []);
     castRune(state, 'Lux', []);

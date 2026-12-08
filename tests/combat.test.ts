@@ -11,14 +11,14 @@ function freshWorld() {
 describe('combat', () => {
   it('keeps Nimble cooldowns at 1.0x at or under 14 kg', () => {
     const state = freshWorld();
-    const vanguard = state.party[0];
+    const vanguard = state.party[0]!;
     expect(encumbranceTier(vanguard)).toBe('Nimble');
     expect(cooldownMultiplier(vanguard)).toBe(1.0);
   });
 
   it('scales cooldowns to 1.25x (Burdened) above 14 kg', () => {
     const state = freshWorld();
-    const vanguard = state.party[0];
+    const vanguard = state.party[0]!;
     vanguard.inventory.push(
       { invId: 10, name: 'Heavy Bronze Gear', kg: 8.0 },
       { invId: 11, name: 'Heavy Iron Ingot', kg: 5.0 },
@@ -62,7 +62,7 @@ describe('combat', () => {
 
   it('treats any 2x2 footprint tile as adjacent for the Bell-Warden', () => {
     const state = freshWorld();
-    const boss = state.enemies[0];
+    const boss = state.enemies[0]!;
     state.partyPos = { x: 19, y: 7 }; // two tiles south of the top-left corner
     boss.cd = 0;
     boss.windupRemaining = 0;
@@ -81,7 +81,7 @@ describe('combat', () => {
 
   it('summons a Mire Skitterer when the Bell-Warden drops to 50% HP', () => {
     const state = freshWorld();
-    const boss = state.enemies[0];
+    const boss = state.enemies[0]!;
     boss.hp = 90;
     const countBefore = state.enemies.length;
     partyAttack(state, 0, []);

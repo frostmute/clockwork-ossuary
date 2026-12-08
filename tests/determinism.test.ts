@@ -22,7 +22,7 @@ function runExpedition(seed: number): string {
   let state = createInitialWorld(floor1 as never, seed);
   for (let i = 0; i < 200; i++) {
     stepSimulation(state, 0.05);
-    const action = SCRIPT[i % SCRIPT.length];
+    const action = SCRIPT[i % SCRIPT.length]!;
     state = dispatchAction(state, action).state;
     if (state.victory || state.defeat) break;
   }

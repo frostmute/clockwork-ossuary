@@ -11,9 +11,9 @@ export function cloneState(state: GameState): GameState {
   return JSON.parse(JSON.stringify(state)) as GameState;
 }
 
-const DIR_VECTORS: Array<{ dx: number; dy: number }> = [
+export const DIR_VECTORS = [
   { dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }
-];
+] as const;
 
 export function dispatchAction(state: GameState, action: GameAction): { state: GameState; events: GameEvent[] } {
   const next = cloneState(state);
@@ -22,7 +22,7 @@ export function dispatchAction(state: GameState, action: GameAction): { state: G
   switch (action.type) {
     case 'MOVE': {
       const v = DIR_VECTORS[next.facing];
-      const strafe = { dx: DIR_VECTORS[(next.facing + 1) % 4].dx, dy: DIR_VECTORS[(next.facing + 1) % 4].dy };
+      const strafe = DIR_VECTORS[((next.facing + 1) % 4) as GameState["facing"]];
       const step = action.dy !== 0 ? v : strafe; // dy: forward/back, dx: strafe
       const sign = action.dy !== 0 ? Math.sign(action.dy) : Math.sign(action.dx);
       const nx = next.partyPos.x + step.dx * sign;

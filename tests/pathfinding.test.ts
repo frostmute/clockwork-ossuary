@@ -18,7 +18,7 @@ describe('pathfinding', () => {
 
   it('holds enemies outside aggro range in place', () => {
     const state = freshWorld();
-    const boss = state.enemies[0];
+    const boss = state.enemies[0]!;
     for (let i = 0; i < 40; i++) stepSimulation(state, 0.05);
     expect(boss.x).toBe(19);
     expect(boss.y).toBe(5);
@@ -35,14 +35,14 @@ describe('pathfinding', () => {
 
   it('refuses 2x2 footprints in 1-wide corridors', () => {
     const state = freshWorld();
-    const boss = state.enemies[0];
+    const boss = state.enemies[0]!;
     expect(footprintFits(state, boss, boss.x, boss.y)).toBe(true); // North Nave arena
     expect(footprintFits(state, boss, 14, 28)).toBe(false);        // spawn corridor '#S#'
   });
 
   it('the 2x2 Warden holds when the only reducing step is blocked by the party', () => {
     const state = freshWorld();
-    const boss = state.enemies[0];
+    const boss = state.enemies[0]!;
     state.partyPos = { x: 19, y: 7 }; // directly south of the boss footprint
     expect(nextEnemyStep(state, boss)).toBeNull();
   });

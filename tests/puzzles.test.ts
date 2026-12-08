@@ -48,7 +48,7 @@ describe('puzzles', () => {
     const state = freshWorld();
     let s = state;
     s.chainA = true; // West wing lock already solved
-    const carrier = s.party[0];
+    const carrier = s.party[0]!;
     carrier.inventory.push({ invId: 99, name: 'Heavy Bronze Gear', kg: 8.0 });
     s.partyPos = { x: 22, y: 3 };
     const { state: after } = dispatchAction(s, { type: 'INTERACT', tx: 22, ty: 3 });
