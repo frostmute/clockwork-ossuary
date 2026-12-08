@@ -2,26 +2,51 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>CLOCKWORK OSSUARY — Floor 1: The Flooded Scriptorium</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clockwork Ossuary · Floor 1</title>
     <link rel="stylesheet" href="/src/styles/hud.css" />
   </head>
   <body>
-    <div id="hud" class="hud">
-      <div class="zone viewport">
-        <canvas id="viewport3d" width="640" height="400"></canvas>
-      </div>
-      <div class="zone party" id="party-panel">
-        <!-- 2x2 character portraits, HP/Stamina, paper-doll drawer -->
-      </div>
-      <div class="zone movement" id="movement-panel">
-        <!-- Directional pad + analog brass compass dome -->
-        <canvas id="compass" width="120" height="120"></canvas>
-      </div>
-      <div class="zone log" id="log-panel">
-        <pre id="event-chronicle" class="chronicle"></pre>
-        <canvas id="automap" width="320" height="320"></canvas>
-      </div>
-    </div>
+    <main id="hud" class="hud">
+      <header>
+        <h1>The Flooded Scriptorium</h1>
+        <p id="floor-status"></p>
+        <p id="result" role="status"></p>
+      </header>
+      <section class="zone viewport" aria-label="Playfield">
+        <canvas id="viewport3d" width="650" height="450" aria-label="Local map. Amber enemies are winding up. Click a nearby tile to interact."></canvas>
+        <div id="nearby" class="controls" aria-label="Nearby interactions"></div>
+        <div class="controls" aria-label="Movement and interaction">
+          <button data-key="q">Turn left [Q]</button>
+          <button data-key="w">Forward [W]</button>
+          <button data-key="e">Turn right [E]</button>
+          <button data-key="a">Strafe left [A]</button>
+          <button data-key="s">Back [S]</button>
+          <button data-key="d">Strafe right [D]</button>
+          <button data-key="f">Interact ahead [F]</button>
+        </div>
+      </section>
+      <aside class="zone">
+        <canvas id="automap" width="256" height="256" aria-label="Full floor map"></canvas>
+        <h2>Party attacks</h2>
+        <div class="controls party">
+          <button data-key="1"></button><button data-key="2"></button>
+          <button data-key="3"></button><button data-key="4"></button>
+        </div>
+        <div class="controls" aria-label="Runes">
+          <button data-key="z">Ignis [Z]</button>
+          <button data-key="x">Lux [X]</button>
+          <button data-key="c">Ferrum [C]</button>
+          <button data-key="h">Camp [H]</button>
+        </div>
+        <label for="inventory">Pack</label>
+        <select id="inventory"></select>
+        <button data-key="delete">Drop selected item</button>
+      </aside>
+      <section class="zone log" aria-label="Chronicle">
+        <pre id="event-chronicle" class="chronicle" aria-live="polite"></pre>
+      </section>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

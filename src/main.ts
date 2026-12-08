@@ -1,37 +1,34 @@
-import { stepSimulation } from './core/simulation';
-import type { GameEvent, GameState } from './core/types';
-import { render } from './render/raycaster';
-import { SoundEngine } from './audio/soundEngine';
+import { dispatchAction, FIXED_DT, stepSimulation } from './core/simulation';
+import type { FloorData, GameAction } from './core/types';
 import { HudController } from './ui/hudController';
 import { createInitialWorld } from './core/mapParser';
 import floor1 from './data/floor1.json';
 
-const FIXED_DT = 0.05; // 50 ms deterministic tick
+let gameState = createInitialWorld(floor1 as FloorData);
+const hud = new HudController((action: GameAction) => {
+  const result = dispatchAction(gameState, action);
+  gameState = result.state;
+  hud.processEvents(result.events);
+  hud.render(gameState);
+});
+hud.bind(() => gameState);
+hud.render(gameState);
 
-const gameState: GameState = createInitialWorld(floor1 as never, 1337);
-const audio = new SoundEngine();
-const hud = new HudController(document.getElementById('hud') as HTMLElement);
-
+const TICK_MS = FIXED_DT * 1000;
 let accumulator = 0;
-let lastTime = performance.now();
+let lastTime: number | undefined;
 
 function frame(now: number): void {
-  const frameDt = Math.min(0.1, (now - lastTime) / 1000);
+  accumulator += Math.min(100, now - (lastTime ?? now));
   lastTime = now;
-  accumulator += frameDt;
-
-  while (accumulator >= FIXED_DT) {
-    const events: GameEvent[] = stepSimulation(gameState, FIXED_DT);
-    audio.processEvents(events);
-    hud.processEvents(events);
-    accumulator -= FIXED_DT;
+  let stepped = false;
+  while (accumulator >= TICK_MS) {
+    hud.processEvents(stepSimulation(gameState));
+    accumulator -= TICK_MS;
+    stepped = true;
   }
-
-  audio.tickSynth(frameDt, gameState.nearDanger);
-  render(gameState, now / 1000);
-  hud.render(gameState);
-
-  requestAnimationFrame(frame);
+  if (stepped) hud.render(gameState);
+  if (!gameState.victory && !gameState.defeat) requestAnimationFrame(frame);
 }
 
 requestAnimationFrame(frame);
