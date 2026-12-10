@@ -1,0 +1,55 @@
+:root {
+  color-scheme: dark;
+  background: #141923;
+  color: #e8dcc0;
+  font-family: system-ui, sans-serif;
+}
+
+body { margin: 0; }
+
+.hud {
+  display: grid;
+  grid-template-columns: minmax(0, 650px) minmax(240px, 290px);
+  gap: 12px;
+  max-width: 960px;
+  padding: 16px;
+  margin: auto;
+}
+
+.hud header, .log { grid-column: 1 / -1; }
+h1 { font-size: 1.5rem; margin: 0; }
+h2 { font-size: 1rem; margin: 8px 0; }
+p { margin: 5px 0; }
+#result { color: #ffca7c; font-weight: 700; }
+
+.zone {
+  padding: 8px;
+  border: 1px solid #456c60;
+  border-radius: 4px;
+  background: #1a2028;
+  align-self: start;
+}
+
+canvas { display: block; max-width: 100%; height: auto; margin: auto; }
+#viewport3d { cursor: crosshair; }
+.controls { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 6px; }
+.controls:empty { display: none; }
+button, select {
+  background: #2b343d;
+  color: inherit;
+  border: 1px solid #57665f;
+  border-radius: 3px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: .85rem;
+}
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, select:focus-visible { outline: 2px solid #e89b3c; }
+#inventory { display: block; width: 100%; margin: 4px 0; }
+.chronicle { min-height: 7em; margin: 0; white-space: pre-wrap; }
+
+@media (max-width: 680px) {
+  .hud { grid-template-columns: minmax(0, 1fr); }
+  #automap { display: none; }
+}
